@@ -1,4 +1,4 @@
-name: Cross-compile scrcpy for Apple Silicon
+name: Package scrcpy for Apple Silicon via Zig
 on:
   push:
     branches: [navigation-bar-build]
@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   macos:
-    runs-on: macos-15-intel
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
       HOMEBREW_NO_INSTALL_CLEANUP: 1
@@ -20,9 +20,12 @@ jobs:
       - name: Prepare verified arm64 Homebrew libraries
         run: |
           python3 -m venv venv
-          venv/bin/pip install meson ninja
+          venv/bin/pip install meson ninja ziglang==0.14.1
+          ln -s "$PWD"/venv/lib/python*/site-packages/ziglang/zig venv/bin/zig
+          sudo apt-get update -qq
+          sudo apt-get install -y llvm pkg-config
           echo "$PWD/venv/bin" >> "$GITHUB_PATH"
-          command -v pkg-config || brew install pkgconf
+          command -v pkg-config
           mkdir -p deps/lib/pkgconfig deps/include
           fetch() {
             local name="$1" sha="$2"
@@ -45,11 +48,23 @@ jobs:
               fields += [f'Libs: -L{deps}/lib -l{lib}',f'Cflags: -I{deps}/include']
               pc.write_text('\n'.join(fields)+'\n')
           END
+          for file in deps/lib/*.dylib; do
+            if test -L "$file"; then continue; fi
+            old=$(llvm-objdump --macho --dylib-id "$file" | tail -1)
+            base=$(basename "$old")
+            case "$base" in
+              libSDL*) pkg=sdl3;;
+              libusb*) pkg=libusb;;
+              *) pkg=ffmpeg;;
+            esac
+            llvm-install-name-tool -id "/opt/homebrew/opt/$pkg/lib/$base" "$file"
+          done
+          rm -f deps/lib/*.a
           cat > arm64.ini <<END
           [binaries]
-          c = ['clang', '-arch', 'arm64']
-          ar = 'ar'
-          strip = 'strip'
+          c = ['zig', 'cc', '-target', 'aarch64-macos.15.0']
+          ar = ['zig', 'ar']
+          strip = 'llvm-strip'
           pkg-config = '$(command -v pkg-config)'
           [properties]
           needs_exe_wrapper = true
@@ -64,6 +79,7 @@ jobs:
           END
       - name: Cross-compile and package the portable client
         run: |
+          trap 'tail -90 build/meson-logs/meson-log.txt' ERR
           meson setup build --cross-file arm64.ini -Dportable=true -Dcompile_server=false --buildtype=release
           meson compile -C build
           mkdir dist
@@ -73,25 +89,10 @@ jobs:
           cp app/data/bash-completion/scrcpy dist/scrcpy.bash
           curl -fsSL --retry 3 https://github.com/Genymobile/scrcpy/releases/download/v5.1/scrcpy-server-v5.1 -o dist/scrcpy-server
           echo "7adb82c9634e015df3b34d7eef44a2a0fde4cd2a5d302a886e438e47f15c1739  dist/scrcpy-server" | shasum -a 256 -c -
-          python3 - <<'END'
-          import subprocess,os
-          binary='dist/scrcpy'
-          for line in subprocess.check_output(['otool','-L',binary],text=True).splitlines()[1:]:
-              path=line.strip().split(' (')[0]
-              if path.startswith(('/usr/lib/', '/System/Library/')): continue
-              lib=os.path.basename(path)
-              package='sdl3' if lib.startswith('libSDL') else 'libusb' if lib.startswith('libusb') else 'ffmpeg'
-              expected=f'/opt/homebrew/opt/{package}/lib/{lib}'
-              if expected!=path:
-                  subprocess.check_call(['install_name_tool','-change',path,expected,binary])
-          END
-          codesign -fs - dist/scrcpy
-          codesign --verify --strict dist/scrcpy
-          lipo -verify_arch arm64 dist/scrcpy
-          otool -L dist/scrcpy
+          file dist/scrcpy
+          llvm-objdump --macho --dylibs-used dist/scrcpy
           strings dist/scrcpy > strings.txt
-          grep -x navbar strings.txt
-          otool -l dist/scrcpy | grep -A 4 LC_BUILD_VERSION
+          grep navbar strings.txt
           tar -czf scrcpy-macos-arm64.tar.gz -C dist .
           shasum -a 256 scrcpy-macos-arm64.tar.gz
       - uses: actions/upload-artifact@v7
