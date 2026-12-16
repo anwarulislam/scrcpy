@@ -1,3 +1,61 @@
+# scrcpy with an optional navigation bar
+
+This is an **unofficial fork** of [Genymobile/scrcpy](https://github.com/Genymobile/scrcpy).
+Use `--navigation-bar` to place **□ Recents · ○ Home · ◀ Back** directly
+below the video in the same window. Click a button to navigate while keeping
+gesture navigation on your phone. The buttons stay out of recordings.
+
+## Install with Homebrew
+
+For Apple Silicon Macs running macOS 15 or later with Homebrew in
+`/opt/homebrew`. With a USB or wireless ADB connection already set up, run:
+
+```sh
+brew install anwarulislam/tap/scrcpy-nav
+scrcpy-nav --navigation-bar
+```
+
+The [Homebrew formula](https://github.com/anwarulislam/homebrew-tap/blob/main/Formula/scrcpy-nav.rb)
+installs a [prebuilt client and matching server](https://github.com/anwarulislam/scrcpy/releases/tag/v5.1-nav.1)
+alongside the usual `scrcpy` command. It needs no source checkout, local build,
+Swift script or background service. For a first connection, install ADB with
+`brew install --cask android-platform-tools` if needed and follow the
+[connection guide](doc/connection.md).
+
+### Use it with an existing launcher
+
+Replace the executable in your launch command with `scrcpy-nav --navigation-bar`.
+Keep your usual options. For example, to select the only wireless device:
+
+```sh
+scrcpy-nav --navigation-bar -e --no-audio --keep-active
+```
+
+If multiple devices are connected, run `adb devices -l` and use
+`-s SERIAL` instead of `-e`. In a script with a limited PATH, use
+`/opt/homebrew/bin/scrcpy-nav` directly.
+
+Run `scrcpy-nav` without the flag for the standard view. The bar needs display
+mirroring, control, keyboard input and the default SDK mouse. It does not
+support flex displays or unscaled rendering.
+
+### Update or remove
+
+```sh
+brew update
+brew upgrade anwarulislam/tap/scrcpy-nav
+```
+
+To remove just this package, run `brew uninstall scrcpy-nav`.
+
+[Source changes](https://github.com/anwarulislam/scrcpy/pull/1) ·
+[Upstream proposal](https://github.com/Genymobile/scrcpy/pull/7231) ·
+[Build and tests](https://github.com/anwarulislam/scrcpy/actions/runs/49821718656)
+
+---
+
+## Original upstream README
+
 > [!WARNING]
 > **This GitHub repo (<https://github.com/Genymobile/scrcpy>) is the only official
 source for the project. Do not download releases from random websites, even if
