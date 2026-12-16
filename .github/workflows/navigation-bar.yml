@@ -1,4 +1,4 @@
-name: Test and package navigation bar
+name: Build scrcpy --navbar on macOS 15
 on:
   push:
     branches: [navigation-bar-build]
@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   macos:
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 20
     env:
       HOMEBREW_NO_INSTALL_CLEANUP: 1
