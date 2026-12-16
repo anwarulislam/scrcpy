@@ -1,66 +1,51 @@
-name: Verify Homebrew and SDL on macOS 26
+name: Test and package navigation bar
 on:
   push:
     branches: [navigation-bar-build]
 permissions:
   contents: read
 jobs:
-  verify:
+  macos:
     runs-on: macos-26
-    timeout-minutes: 15
+    timeout-minutes: 20
     env:
       HOMEBREW_NO_INSTALL_CLEANUP: 1
       HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: 1
+      MACOSX_DEPLOYMENT_TARGET: '15.0'
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: 67e8bc5d375657ff9d0df4b78b88788adb0ab349
+          ref: d06f6b3f2888f496d6df8d97d40072e71ee8095b
           persist-credentials: false
-      - name: Test the documented installation
+      - name: Install dependencies
         run: |
-          brew install anwarulislam/tap/scrcpy-nav
-          scrcpy-nav --version
-          scrcpy-nav --help > help.txt
-          grep -- --navigation-bar help.txt
-          brew test anwarulislam/tap/scrcpy-nav
-      - name: Render controls to an SDL surface and check pixels
+          test "$(uname -m)" = arm64
+          brew install meson ninja pkgconf sdl3 libusb ffmpeg
+      - name: Build and test client
         run: |
-          mkdir check
-          echo "#include <stdarg.h>" > check/config.h
-          cat > check/render.c <<'END'
-          #include "nav_bar.h"
-          #include <assert.h>
-
-          static int shade(SDL_Surface *s, int x, int y) {
-              Uint8 r, g, b, a;
-              assert(SDL_ReadSurfacePixel(s, x, y, &r, &g, &b, &a));
-              return r;
-          }
-
-          int main(void) {
-              SDL_Surface *s = SDL_CreateSurface(480, 64, SDL_PIXELFORMAT_RGBA32);
-              assert(s);
-              SDL_Renderer *renderer = SDL_CreateSoftwareRenderer(s);
-              assert(renderer);
-              SDL_SetRenderDrawColor(renderer, 175, 175, 175, 255);
-              SDL_RenderClear(renderer);
-              struct sc_nav_bar bar = {.rect = {0, 16, 480, 48}};
-              sc_nav_bar_render(&bar, renderer);
-              SDL_RenderPresent(renderer);
-              assert(shade(s, 240, 15) == 175);
-              assert(shade(s, 10, 40) == 20);
-              assert(shade(s, 80, 40) > 200);
-              assert(shade(s, 240, 40) > 200);
-              assert(shade(s, 400, 40) > 200);
-              bar.hovered = SC_NAV_HOME;
-              sc_nav_bar_render(&bar, renderer);
-              SDL_RenderPresent(renderer);
-              assert(shade(s, 210, 40) == 46);
-              assert(shade(s, 10, 40) == 20);
-              SDL_DestroyRenderer(renderer);
-              SDL_DestroySurface(s);
-              return 0;
-          }
-          END
-          cc -Icheck -Iapp/src -I/opt/homebrew/include -L/opt/homebrew/lib check/render.c app/src/nav_bar.c -lSDL3 -o check/render
-          check/render
+          meson setup debug -Dcompile_server=false --buildtype=debug
+          meson compile -C debug
+          meson test -C debug --print-errorlogs
+      - name: Build portable client and package verified upstream server
+        run: |
+          meson setup build -Dportable=true -Dcompile_server=false --buildtype=release
+          meson compile -C build
+          mkdir dist
+          cp build/app/scrcpy dist/scrcpy
+          cp app/data/{scrcpy,disconnected}.png LICENSE dist/
+          cp app/data/zsh-completion/_scrcpy app/scrcpy.1 dist/
+          cp app/data/bash-completion/scrcpy dist/scrcpy.bash
+          curl -fsSL --retry 3 https://github.com/Genymobile/scrcpy/releases/download/v5.1/scrcpy-server-v5.1 -o dist/scrcpy-server
+          echo "7adb82c9634e015df3b34d7eef44a2a0fde4cd2a5d302a886e438e47f15c1739  dist/scrcpy-server" | shasum -a 256 -c -
+          otool -L dist/scrcpy
+          dist/scrcpy --version
+          dist/scrcpy --help > help.txt
+          grep -- --navbar help.txt
+          if grep -q -- --navigation-bar help.txt; then exit 1; fi
+          otool -l dist/scrcpy | grep -A 4 LC_BUILD_VERSION
+          tar -czf scrcpy-macos-arm64.tar.gz -C dist .
+          shasum -a 256 scrcpy-macos-arm64.tar.gz
+      - uses: actions/upload-artifact@v7
+        with:
+          name: scrcpy-macos-arm64
+          path: scrcpy-macos-arm64.tar.gz
