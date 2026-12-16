@@ -1,4 +1,4 @@
-name: Build scrcpy --navbar on macOS 15
+name: Build and verify scrcpy for Homebrew
 on:
   push:
     branches: [navigation-bar-build]
@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   macos:
-    runs-on: macos-15
+    runs-on: macos-latest
     timeout-minutes: 20
     env:
       HOMEBREW_NO_INSTALL_CLEANUP: 1
@@ -49,3 +49,8 @@ jobs:
         with:
           name: scrcpy-macos-arm64
           path: scrcpy-macos-arm64.tar.gz
+      - name: Check the new archive
+        run: |
+          test -x dist/scrcpy
+          grep -- --navbar dist/scrcpy.bash
+          grep -- --navbar dist/_scrcpy
