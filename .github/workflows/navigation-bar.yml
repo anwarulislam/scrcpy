@@ -38,6 +38,7 @@ jobs:
           fetch ffmpeg ea595af930edd643ed39dc46f0f7bc216268dc3b21a3982405612e7f48ac6566
           fetch sdl3 5182bf06d7f654fb53beac1902c8e681a7d4929243d6f0d4ec71e806813896e1
           fetch libusb a8d271bd5d9e7065987960caa52a9130d7fe6321ff1bad751499e465d0413e38
+          chmod -R u+w deps
           python3 - <<'END'
           from pathlib import Path
           deps=Path('deps').resolve()
