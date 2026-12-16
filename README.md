@@ -1,25 +1,33 @@
-# scrcpy with an optional navigation bar
+# scrcpy (v5.1)
 
-This is an **unofficial fork** of [Genymobile/scrcpy](https://github.com/Genymobile/scrcpy).
-Run `scrcpy --navbar` to add **□ Recents · ○ Home · ◀ Back** below the mirrored
-video. Run `scrcpy` for the standard view. The bar stays out of recordings and
-leaves Android's gesture settings alone.
+This is an **unofficial fork** of [Genymobile/scrcpy](https://github.com/Genymobile/scrcpy)
+with one optional window control. Use `scrcpy` for the regular mirror or
+`scrcpy --navbar` to add **□ Recents · ○ Home · ◀ Back** below the video.
+The bar leaves phone gestures and recordings unchanged.
 
 ## Install with Homebrew
 
 For Apple Silicon Macs running macOS 15 or later with Homebrew in
 `/opt/homebrew`. The [formula](https://github.com/anwarulislam/homebrew-tap/blob/main/Formula/scrcpy.rb)
-installs a [prebuilt client and matching server](https://github.com/anwarulislam/scrcpy/releases/tag/v5.1-nav.2).
-No scrcpy source checkout, local compilation or companion script is required.
+installs a [prebuilt client and matching server](https://github.com/anwarulislam/scrcpy/releases/tag/v5.1)
+using the standard Homebrew layout. The executable in `bin` looks up `adb`
+on your PATH and uses the server in `share/scrcpy`. No local compilation,
+companion script or additional copy of ADB is needed.
 
-If you already have Homebrew's standard scrcpy installed, first run
-`brew uninstall scrcpy`. Both packages use the same name. If you installed
-the earlier standalone `scrcpy-nav` package, remove it with
-`brew uninstall scrcpy-nav`.
+If you are switching from Homebrew's standard scrcpy, run `brew uninstall scrcpy`
+first. Then install this fork:
 
 ```sh
 brew install anwarulislam/tap/scrcpy
-scrcpy --navbar
+```
+
+Run `scrcpy` or `scrcpy --navbar` after installation.
+
+If you installed the previous version of this fork, replace it with:
+
+```sh
+brew update
+brew reinstall anwarulislam/tap/scrcpy
 ```
 
 For a first connection, install ADB with `brew install --cask android-platform-tools`
@@ -56,7 +64,7 @@ brew install homebrew/core/scrcpy
 ```
 
 [Upstream proposal](https://github.com/Genymobile/scrcpy/pull/7231) ·
-[Apple Silicon build](https://github.com/anwarulislam/scrcpy/actions/runs/49828820989) ·
+[Apple Silicon build](https://github.com/anwarulislam/scrcpy/actions/runs/49830916328) ·
 [Client tests](https://github.com/anwarulislam/scrcpy/actions/runs/49826832460)
 
 ---
