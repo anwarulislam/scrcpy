@@ -1,28 +1,100 @@
-name: Verify scrcpy --navbar client
+name: Cross-compile scrcpy for Apple Silicon
 on:
   push:
     branches: [navigation-bar-build]
 permissions:
   contents: read
 jobs:
-  test:
-    runs-on: ubuntu-latest
-    container: debian:trixie-slim
-    timeout-minutes: 12
+  macos:
+    runs-on: macos-15-intel
+    timeout-minutes: 20
+    env:
+      HOMEBREW_NO_INSTALL_CLEANUP: 1
+      HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: 1
+      MACOSX_DEPLOYMENT_TARGET: '15.0'
     steps:
-      - name: Install build dependencies
-        run: |
-          apt-get update -qq
-          apt-get install -y --no-install-recommends build-essential ca-certificates git meson ninja-build pkg-config libsdl3-dev libavformat-dev libavcodec-dev libavutil-dev libswresample-dev libusb-1.0-0-dev
       - uses: actions/checkout@v6
         with:
-          ref: 44134d2660e5be8f47dc426738493f600ec3687d
+          ref: d06f6b3f2888f496d6df8d97d40072e71ee8095b
           persist-credentials: false
-      - name: Run client tests and verify help text
+      - name: Prepare verified arm64 Homebrew libraries
         run: |
-          meson setup debug -Dcompile_server=false -Dv4l2=false -Dvaapi=false --buildtype=debug
-          meson compile -C debug
-          meson test -C debug --print-errorlogs
-          debug/app/scrcpy --help > help.txt
-          grep -- --navbar help.txt
-          if grep -q -- --navigation-bar help.txt; then exit 1; fi
+          python3 -m venv venv
+          venv/bin/pip install meson ninja
+          echo "$PWD/venv/bin" >> "$GITHUB_PATH"
+          command -v pkg-config || brew install pkgconf
+          mkdir -p deps/lib/pkgconfig deps/include
+          fetch() {
+            local name="$1" sha="$2"
+            curl -fsSL --retry 3 -H "Authorization: Bearer QQ==" "https://ghcr.io/v2/homebrew/core/$name/blobs/sha256:$sha" -o "$name.tar.gz"
+            echo "$sha  $name.tar.gz" | shasum -a 256 -c -
+            tar -xzf "$name.tar.gz"
+            cp -R "$name"/*/include/. deps/include/
+            cp -R "$name"/*/lib/. deps/lib/
+          }
+          fetch ffmpeg ea595af930edd643ed39dc46f0f7bc216268dc3b21a3982405612e7f48ac6566
+          fetch sdl3 5182bf06d7f654fb53beac1902c8e681a7d4929243d6f0d4ec71e806813896e1
+          fetch libusb a8d271bd5d9e7065987960caa52a9130d7fe6321ff1bad751499e465d0413e38
+          python3 - <<'END'
+          from pathlib import Path
+          deps=Path('deps').resolve()
+          for pc in (deps/'lib/pkgconfig').glob('*.pc'):
+              lines=pc.read_text().splitlines()
+              fields=[l for l in lines if l.startswith(('Name:', 'Description:', 'Version:'))]
+              lib={'sdl3':'SDL3','libusb-1.0':'usb-1.0'}.get(pc.stem,pc.stem[3:])
+              fields += [f'Libs: -L{deps}/lib -l{lib}',f'Cflags: -I{deps}/include']
+              pc.write_text('\n'.join(fields)+'\n')
+          END
+          cat > arm64.ini <<END
+          [binaries]
+          c = ['clang', '-arch', 'arm64']
+          ar = 'ar'
+          strip = 'strip'
+          pkg-config = '$(command -v pkg-config)'
+          [properties]
+          needs_exe_wrapper = true
+          pkg_config_libdir = '$PWD/deps/lib/pkgconfig'
+          [built-in options]
+          c_link_args = ['-Wl,-headerpad_max_install_names']
+          [host_machine]
+          system = 'darwin'
+          cpu_family = 'aarch64'
+          cpu = 'arm64'
+          endian = 'little'
+          END
+      - name: Cross-compile and package the portable client
+        run: |
+          meson setup build --cross-file arm64.ini -Dportable=true -Dcompile_server=false --buildtype=release
+          meson compile -C build
+          mkdir dist
+          cp build/app/scrcpy dist/scrcpy
+          cp app/data/{scrcpy,disconnected}.png LICENSE dist/
+          cp app/data/zsh-completion/_scrcpy app/scrcpy.1 dist/
+          cp app/data/bash-completion/scrcpy dist/scrcpy.bash
+          curl -fsSL --retry 3 https://github.com/Genymobile/scrcpy/releases/download/v5.1/scrcpy-server-v5.1 -o dist/scrcpy-server
+          echo "7adb82c9634e015df3b34d7eef44a2a0fde4cd2a5d302a886e438e47f15c1739  dist/scrcpy-server" | shasum -a 256 -c -
+          python3 - <<'END'
+          import subprocess,os
+          binary='dist/scrcpy'
+          for line in subprocess.check_output(['otool','-L',binary],text=True).splitlines()[1:]:
+              path=line.strip().split(' (')[0]
+              if path.startswith(('/usr/lib/', '/System/Library/')): continue
+              lib=os.path.basename(path)
+              package='sdl3' if lib.startswith('libSDL') else 'libusb' if lib.startswith('libusb') else 'ffmpeg'
+              expected=f'/opt/homebrew/opt/{package}/lib/{lib}'
+              if expected!=path:
+                  subprocess.check_call(['install_name_tool','-change',path,expected,binary])
+          END
+          codesign -fs - dist/scrcpy
+          codesign --verify --strict dist/scrcpy
+          lipo -verify_arch arm64 dist/scrcpy
+          otool -L dist/scrcpy
+          strings dist/scrcpy > strings.txt
+          grep -x navbar strings.txt
+          otool -l dist/scrcpy | grep -A 4 LC_BUILD_VERSION
+          tar -czf scrcpy-macos-arm64.tar.gz -C dist .
+          shasum -a 256 scrcpy-macos-arm64.tar.gz
+      - uses: actions/upload-artifact@v7
+        with:
+          name: scrcpy-macos-arm64
+          path: scrcpy-macos-arm64.tar.gz
