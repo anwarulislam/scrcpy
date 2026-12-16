@@ -1,56 +1,28 @@
-name: Build and verify scrcpy for Homebrew
+name: Verify scrcpy --navbar client
 on:
   push:
     branches: [navigation-bar-build]
 permissions:
   contents: read
 jobs:
-  macos:
-    runs-on: macos-latest
-    timeout-minutes: 20
-    env:
-      HOMEBREW_NO_INSTALL_CLEANUP: 1
-      HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: 1
-      MACOSX_DEPLOYMENT_TARGET: '15.0'
+  test:
+    runs-on: ubuntu-latest
+    container: debian:trixie-slim
+    timeout-minutes: 12
     steps:
+      - name: Install build dependencies
+        run: |
+          apt-get update -qq
+          apt-get install -y --no-install-recommends build-essential ca-certificates git meson ninja-build pkg-config libsdl3-dev libavformat-dev libavcodec-dev libavutil-dev libswresample-dev libusb-1.0-0-dev
       - uses: actions/checkout@v6
         with:
-          ref: d06f6b3f2888f496d6df8d97d40072e71ee8095b
+          ref: 44134d2660e5be8f47dc426738493f600ec3687d
           persist-credentials: false
-      - name: Install dependencies
+      - name: Run client tests and verify help text
         run: |
-          test "$(uname -m)" = arm64
-          brew install meson ninja pkgconf sdl3 libusb ffmpeg
-      - name: Build and test client
-        run: |
-          meson setup debug -Dcompile_server=false --buildtype=debug
+          meson setup debug -Dcompile_server=false -Dv4l2=false -Dvaapi=false --buildtype=debug
           meson compile -C debug
           meson test -C debug --print-errorlogs
-      - name: Build portable client and package verified upstream server
-        run: |
-          meson setup build -Dportable=true -Dcompile_server=false --buildtype=release
-          meson compile -C build
-          mkdir dist
-          cp build/app/scrcpy dist/scrcpy
-          cp app/data/{scrcpy,disconnected}.png LICENSE dist/
-          cp app/data/zsh-completion/_scrcpy app/scrcpy.1 dist/
-          cp app/data/bash-completion/scrcpy dist/scrcpy.bash
-          curl -fsSL --retry 3 https://github.com/Genymobile/scrcpy/releases/download/v5.1/scrcpy-server-v5.1 -o dist/scrcpy-server
-          echo "7adb82c9634e015df3b34d7eef44a2a0fde4cd2a5d302a886e438e47f15c1739  dist/scrcpy-server" | shasum -a 256 -c -
-          otool -L dist/scrcpy
-          dist/scrcpy --version
-          dist/scrcpy --help > help.txt
+          debug/app/scrcpy --help > help.txt
           grep -- --navbar help.txt
           if grep -q -- --navigation-bar help.txt; then exit 1; fi
-          otool -l dist/scrcpy | grep -A 4 LC_BUILD_VERSION
-          tar -czf scrcpy-macos-arm64.tar.gz -C dist .
-          shasum -a 256 scrcpy-macos-arm64.tar.gz
-      - uses: actions/upload-artifact@v7
-        with:
-          name: scrcpy-macos-arm64
-          path: scrcpy-macos-arm64.tar.gz
-      - name: Check the new archive
-        run: |
-          test -x dist/scrcpy
-          grep -- --navbar dist/scrcpy.bash
-          grep -- --navbar dist/_scrcpy
