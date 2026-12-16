@@ -1,0 +1,47 @@
+name: Test and package navigation bar
+on:
+  push:
+    branches: [navigation-bar-build]
+permissions:
+  contents: read
+jobs:
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 20
+    env:
+      HOMEBREW_NO_INSTALL_CLEANUP: 1
+      HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: 1
+      MACOSX_DEPLOYMENT_TARGET: '15.0'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 1c82d4136d7d974514815d3554637f51f067f493
+          persist-credentials: false
+      - name: Install dependencies
+        run: |
+          test "$(uname -m)" = arm64
+          brew install meson ninja pkgconf sdl3 libusb ffmpeg
+      - name: Build and test client
+        run: |
+          meson setup debug -Dcompile_server=false --buildtype=debug
+          meson compile -C debug
+          meson test -C debug --print-errorlogs
+      - name: Build portable client and package verified upstream server
+        run: |
+          meson setup build -Dportable=true -Dcompile_server=false --buildtype=release
+          meson compile -C build
+          mkdir dist
+          cp build/app/scrcpy dist/scrcpy-nav
+          cp app/data/{scrcpy,disconnected}.png LICENSE dist/
+          curl -fsSL --retry 3 https://github.com/Genymobile/scrcpy/releases/download/v5.1/scrcpy-server-v5.1 -o dist/scrcpy-server
+          echo "7adb82c9634e015df3b34d7eef44a2a0fde4cd2a5d302a886e438e47f15c1739  dist/scrcpy-server" | shasum -a 256 -c -
+          otool -L dist/scrcpy-nav
+          dist/scrcpy-nav --version
+          dist/scrcpy-nav --help > help.txt
+          grep -- --navigation-bar help.txt
+          tar -czf scrcpy-nav-macos-arm64.tar.gz -C dist .
+          shasum -a 256 scrcpy-nav-macos-arm64.tar.gz
+      - uses: actions/upload-artifact@v7
+        with:
+          name: scrcpy-nav-macos-arm64
+          path: scrcpy-nav-macos-arm64.tar.gz
