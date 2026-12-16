@@ -56,7 +56,8 @@ brew install homebrew/core/scrcpy
 ```
 
 [Upstream proposal](https://github.com/Genymobile/scrcpy/pull/7231) ·
-[Build and tests](https://github.com/anwarulislam/scrcpy/actions/runs/49824589807)
+[Apple Silicon build](https://github.com/anwarulislam/scrcpy/actions/runs/49828820989) ·
+[Client tests](https://github.com/anwarulislam/scrcpy/actions/runs/49826832460)
 
 ---
 
