@@ -1,4 +1,4 @@
-name: Verify Homebrew installation and SDL rendering
+name: Verify Homebrew and SDL on macOS 26
 on:
   push:
     branches: [navigation-bar-build]
@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   verify:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 15
     env:
       HOMEBREW_NO_INSTALL_CLEANUP: 1
@@ -26,7 +26,7 @@ jobs:
       - name: Render controls to an SDL surface and check pixels
         run: |
           mkdir check
-          touch check/config.h
+          echo "#include <stdarg.h>" > check/config.h
           cat > check/render.c <<'END'
           #include "nav_bar.h"
           #include <assert.h>
