@@ -1,4 +1,4 @@
-name: Package scrcpy for Apple Silicon via Zig
+name: Build scrcpy for Homebrew
 on:
   push:
     branches: [navigation-bar-build]
@@ -15,7 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: d06f6b3f2888f496d6df8d97d40072e71ee8095b
+          ref: 4eebaf9691d5fac0ef209cd9f2ebc4d588bdc811
           persist-credentials: false
       - name: Prepare verified arm64 Homebrew libraries
         run: |
@@ -78,25 +78,28 @@ jobs:
           cpu = 'arm64'
           endian = 'little'
           END
-      - name: Cross-compile and package the portable client
+      - name: Build and install scrcpy using the Homebrew layout
         run: |
-          trap 'tail -90 build/meson-logs/meson-log.txt' ERR
-          meson setup build --cross-file arm64.ini -Dportable=true -Dcompile_server=false --buildtype=release
+          prefix=/opt/homebrew/Cellar/scrcpy/5.1
+          curl -fsSL --retry 3 https://github.com/Genymobile/scrcpy/releases/download/v5.1/scrcpy-server-v5.1 -o prebuilt-server.jar
+          echo "7adb82c9634e015df3b34d7eef44a2a0fde4cd2a5d302a886e438e47f15c1739  prebuilt-server.jar" | shasum -a 256 -c -
+          meson setup build --cross-file arm64.ini -Dprebuilt_server="$PWD/prebuilt-server.jar" --prefix="$prefix" --libdir=lib --buildtype=release --wrap-mode=nofallback
           meson compile -C build
-          mkdir dist
-          cp build/app/scrcpy dist/scrcpy
-          cp app/data/{scrcpy,disconnected}.png LICENSE dist/
-          cp app/data/zsh-completion/_scrcpy app/scrcpy.1 dist/
-          cp app/data/bash-completion/scrcpy dist/scrcpy.bash
-          curl -fsSL --retry 3 https://github.com/Genymobile/scrcpy/releases/download/v5.1/scrcpy-server-v5.1 -o dist/scrcpy-server
-          echo "7adb82c9634e015df3b34d7eef44a2a0fde4cd2a5d302a886e438e47f15c1739  dist/scrcpy-server" | shasum -a 256 -c -
-          file dist/scrcpy
-          llvm-objdump --macho --dylibs-used dist/scrcpy
-          strings dist/scrcpy > strings.txt
-          grep navbar strings.txt
-          tar -czf scrcpy-macos-arm64.tar.gz -C dist .
-          shasum -a 256 scrcpy-macos-arm64.tar.gz
+          DESTDIR="$PWD/stage" meson install -C build
+          root="$PWD/stage$prefix"
+          test -x "$root/bin/scrcpy"
+          cmp prebuilt-server.jar "$root/share/scrcpy/scrcpy-server"
+          test -f "$root/share/icons/hicolor/256x256/apps/scrcpy.png"
+          test -f "$root/share/man/man1/scrcpy.1"
+          if grep -q '^#define PORTABLE' build/app/config.h; then exit 1; fi
+          llvm-objdump --macho --dylibs-used "$root/bin/scrcpy"
+          strings "$root/bin/scrcpy" > strings.txt
+          grep -F "$prefix/share/scrcpy/scrcpy-server" strings.txt
+          grep -x navbar strings.txt
+          cp LICENSE "$root/"
+          tar -czf scrcpy-macos-aarch64-v5.1.tar.gz -C "$root" .
+          sha256sum scrcpy-macos-aarch64-v5.1.tar.gz
       - uses: actions/upload-artifact@v7
         with:
-          name: scrcpy-macos-arm64
-          path: scrcpy-macos-arm64.tar.gz
+          name: scrcpy-macos-aarch64-v5.1
+          path: scrcpy-macos-aarch64-v5.1.tar.gz
